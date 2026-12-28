@@ -65,6 +65,28 @@ function pushMru(s, id, limit = 200) {
   s.mru = [id, ...s.mru.filter((x) => x !== id)].slice(0, limit);
 }
 
+// 创建 meta 只对「创建后短窗口内的首次激活」有意义：Chrome 把新标签设为 active
+// 紧跟在 onCreated 之后（前台创建），后台创建的标签则永远不会走这一次激活。
+// 超出窗口的激活一定是用户手动切换，绝不能被误当作新标签创建处理。
+const CREATED_META_TTL_MS = 1000;
+
+function takeCreatedMeta(s, tabId) {
+  const meta = s.created.get(tabId);
+  if (!meta) return null;
+  s.created.delete(tabId);
+  if (performance.now() - meta.at > CREATED_META_TTL_MS) return null;
+  return meta;
+}
+
+// 创建 meta 只有前台创建才会被跟随的那一次 onActivated 消费；后台创建的标签
+// 永远不会有这次激活。未消费的过期条目在每次创建时顺手清掉，避免 s.created 堆积。
+function pruneCreatedMeta(s) {
+  const now = performance.now();
+  for (const [tabId, meta] of s.created) {
+    if (now - meta.at > CREATED_META_TTL_MS) s.created.delete(tabId);
+  }
+}
+
 function moveIfNeeded(tabId, desiredIndex, done) {
   if (desiredIndex == null) {
     done?.();
@@ -145,21 +167,22 @@ chrome.tabs.onCreated.addListener((tab) => {
   const baseId = s.activeId !== tab.id ? s.activeId : null;
   trackCreatedTab(tab.windowId, tab);
   const meta = { at: startedAt, baseId, createdActive: !!tab.active };
+  pruneCreatedMeta(s);
   s.created.set(tab.id, meta);
   reconcileNewTab(tab, meta);
 });
 
 chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
   const s = state(windowId);
-  const meta = s.created.get(tabId);
+  // 创建 meta 是一次性的、且只在创建后的短窗口内有效：后台创建的标签被用户日后
+  // 手动切过来时也会走这里，必须已经消费掉或已过期，否则会被误判成
+  // 「新标签前台捕获」而把用户弹回原标签。
+  const meta = takeCreatedMeta(s, tabId);
   const previousActiveId = s.activeId;
   const isTransient = isTransientActivation(s, tabId);
   // 只记录稳定激活；Chrome 的临时后继不覆盖基准
   if (!isTransient) s.lastStableActivation = { fromId: previousActiveId, toId: tabId, at: performance.now() };
 
-  // 创建 meta 是一次性的：后台创建的标签被用户日后手动切过来时也会走这里，
-  // 必须已经消费掉，否则会被误判成「新标签前台捕获」而把用户弹回原标签。
-  s.created.delete(tabId);
   if (meta && meta.createdActive && !isTransient) {
     withSettings((cfg) => {
       const rule = cfg.newTabActivation;

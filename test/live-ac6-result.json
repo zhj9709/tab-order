@@ -1,0 +1,88 @@
+{
+  "total": 292,
+  "perClass": 30,
+  "groups": {
+    "position|no-opener|left|no-op|warm": {
+      "n": 1,
+      "corrected": 0,
+      "p50": null,
+      "p95": null,
+      "max": null,
+      "distinctTabIds": 1
+    },
+    "new-activation-background|no-opener|default|no-op|warm": {
+      "n": 65,
+      "corrected": 0,
+      "p50": null,
+      "p95": null,
+      "max": null,
+      "distinctTabIds": 65
+    },
+    "position|no-opener|left|corrected|cold": {
+      "n": 1,
+      "corrected": 1,
+      "p50": 31.3,
+      "p95": 31.3,
+      "max": 31.3,
+      "distinctTabIds": 1
+    },
+    "position|no-opener|left|corrected|warm": {
+      "n": 31,
+      "corrected": 31,
+      "p50": 12.5,
+      "p95": 20.2,
+      "max": 26.7,
+      "distinctTabIds": 31
+    },
+    "position|no-opener|default|no-op|warm": {
+      "n": 98,
+      "corrected": 0,
+      "p50": null,
+      "p95": null,
+      "max": null,
+      "distinctTabIds": 98
+    },
+    "close-activation|active-close|mru|corrected|warm": {
+      "n": 30,
+      "corrected": 30,
+      "p50": 3.1,
+      "p95": 9.4,
+      "max": 15.9,
+      "distinctTabIds": 1
+    },
+    "new-activation-foreground|no-opener|foreground|no-op|warm": {
+      "n": 1,
+      "corrected": 0,
+      "p50": null,
+      "p95": null,
+      "max": null,
+      "distinctTabIds": 1
+    },
+    "new-activation-foreground|no-opener|foreground|corrected|warm": {
+      "n": 32,
+      "corrected": 32,
+      "p50": 23.2,
+      "p95": 28.9,
+      "max": 47,
+      "distinctTabIds": 32
+    },
+    "new-activation-background|no-opener|background|no-op|warm": {
+      "n": 3,
+      "corrected": 0,
+      "p50": null,
+      "p95": null,
+      "max": null,
+      "distinctTabIds": 3
+    },
+    "new-activation-background|no-opener|background|corrected|warm": {
+      "n": 30,
+      "corrected": 30,
+      "p50": 27.1,
+      "p95": 30.5,
+      "max": 35.1,
+      "distinctTabIds": 1
+    }
+  },
+  "outliersOver500ms": 0,
+  "sampleTabIdNull": 0
+}

@@ -66,6 +66,28 @@ function pushMru(s, id, limit = 200) {
   s.mru = [id, ...s.mru.filter((x) => x !== id)].slice(0, limit);
 }
 
+// 创建 meta 只对「创建后短窗口内的首次激活」有意义：Chrome 把新标签设为 active
+// 紧跟在 onCreated 之后（前台创建），后台创建的标签则永远不会走这一次激活。
+// 超出窗口的激活一定是用户手动切换，绝不能被误当作新标签创建处理。
+const CREATED_META_TTL_MS = 1000;
+
+function takeCreatedMeta(s, tabId) {
+  const meta = s.created.get(tabId);
+  if (!meta) return null;
+  s.created.delete(tabId);
+  if (performance.now() - meta.at > CREATED_META_TTL_MS) return null;
+  return meta;
+}
+
+// 创建 meta 只有前台创建才会被跟随的那一次 onActivated 消费；后台创建的标签
+// 永远不会有这次激活。未消费的过期条目在每次创建时顺手清掉，避免 s.created 堆积。
+function pruneCreatedMeta(s) {
+  const now = performance.now();
+  for (const [tabId, meta] of s.created) {
+    if (now - meta.at > CREATED_META_TTL_MS) s.created.delete(tabId);
+  }
+}
+
 // --- Metrics probe --------------------------------------------------------
 
 let coldSampleCount = 0;
@@ -80,7 +102,7 @@ function isColdStart() {
   return coldSampleCount === 0;
 }
 
-function record(kind, trigger, phase, startedAt, rule) {
+function record(kind, trigger, phase, startedAt, rule, tabId) {
   const coldStart = phase === 'corrected' && isColdStart();
   if (coldStart) coldSampleCount++;
   samples.push({
@@ -88,6 +110,7 @@ function record(kind, trigger, phase, startedAt, rule) {
     trigger,
     phase, // corrected | no-op | error
     rule: rule ?? '-',
+    tabId: tabId ?? null,
     coldStart,
     ms: Number((performance.now() - startedAt).toFixed(2)), // 相对耗时：回调入口 -> 纠正完成
     at: Date.now(),
@@ -99,7 +122,7 @@ function record(kind, trigger, phase, startedAt, rule) {
 
 function moveIfNeeded(tabId, desiredIndex, startedAt, trigger, rule, done) {
   if (desiredIndex == null) {
-    record('position', trigger, 'no-op', startedAt, rule);
+    record('position', trigger, 'no-op', startedAt, rule, tabId);
     done?.();
     return;
   }
@@ -110,7 +133,7 @@ function moveIfNeeded(tabId, desiredIndex, startedAt, trigger, rule, done) {
         setTimeout(() => attempt(triesLeft - 1), MOVE_RETRY_MS);
         return;
       }
-      record('position', trigger, err ? 'error' : 'corrected', startedAt, rule);
+      record('position', trigger, err ? 'error' : 'corrected', startedAt, rule, tabId);
       done?.();
     });
   };
@@ -119,13 +142,13 @@ function moveIfNeeded(tabId, desiredIndex, startedAt, trigger, rule, done) {
 
 function activateIfNeeded(targetId, currentActiveId, kind, trigger, startedAt, rule, done) {
   if (targetId == null || targetId === currentActiveId) {
-    record(kind, trigger, 'no-op', startedAt, rule);
+    record(kind, trigger, 'no-op', startedAt, rule, targetId);
     done?.(targetId ?? currentActiveId);
     return;
   }
   chrome.tabs.update(targetId, { active: true }, (tab) => {
     const err = chrome.runtime.lastError;
-    record(kind, trigger, err || !tab ? 'error' : 'corrected', startedAt, rule);
+    record(kind, trigger, err || !tab ? 'error' : 'corrected', startedAt, rule, targetId);
     done?.((err || !tab) ? currentActiveId : targetId);
   });
 }
@@ -153,7 +176,7 @@ function applyCreatedActivation(tab, meta) {
     }
     // 前台创建 + 后台打开：交给紧随其后的 onActivated 回退，这里不重复处理。
     if (rule === 'background' && meta.createdActive) return;
-    record(kind, meta.trigger, 'no-op', meta.at, rule);
+    record(kind, meta.trigger, 'no-op', meta.at, rule, tab.id);
   });
 }
 
@@ -161,7 +184,7 @@ function reconcileNewTab(tab, meta) {
   withSettings((cfg) => {
     const rule = cfg.newTabPosition;
     if (rule === 'default') {
-      record('position', meta.trigger, 'no-op', meta.at, rule);
+      record('position', meta.trigger, 'no-op', meta.at, rule, tab.id);
       applyCreatedActivation(tab, meta);
       return;
     }
@@ -185,21 +208,22 @@ chrome.tabs.onCreated.addListener((tab) => {
   const baseId = s.activeId !== tab.id ? s.activeId : null;
   trackCreatedTab(tab.windowId, tab);
   const meta = { at: startedAt, trigger: triggerKind(tab), baseId, createdActive: !!tab.active };
+  pruneCreatedMeta(s);
   s.created.set(tab.id, meta);
   reconcileNewTab(tab, meta);
 });
 
 chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
   const s = state(windowId);
-  const meta = s.created.get(tabId);
+  // 创建 meta 是一次性的、且只在创建后的短窗口内有效：后台创建的标签被用户日后
+  // 手动切过来时也会走这里，必须已经消费掉或已过期，否则会被误判成
+  // 「新标签前台捕获」而把用户弹回原标签。
+  const meta = takeCreatedMeta(s, tabId);
   const previousActiveId = s.activeId;
   const isTransient = isTransientActivation(s, tabId);
   // 只记录稳定激活；Chrome 的临时后继不覆盖基准
   if (!isTransient) s.lastStableActivation = { fromId: previousActiveId, toId: tabId, at: performance.now() };
 
-  // 创建 meta 是一次性的：后台创建的标签被用户日后手动切过来时也会走这里，
-  // 必须已经消费掉，否则会被误判成「新标签前台捕获」而把用户弹回原标签。
-  s.created.delete(tabId);
   if (meta && meta.createdActive && !isTransient) {
     withSettings((cfg) => {
       const rule = cfg.newTabActivation;
@@ -212,7 +236,7 @@ chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
       if (decision) {
         activateIfNeeded(decision.targetId, tabId, 'new-activation-background', meta.trigger, meta.at, rule);
       } else {
-        record('new-activation-background', meta.trigger, 'no-op', meta.at, rule);
+        record('new-activation-background', meta.trigger, 'no-op', meta.at, rule, tabId);
       }
     });
   }
@@ -262,14 +286,14 @@ chrome.tabs.onRemoved.addListener((tabId, info) => {
   s.created.delete(tabId);
 
   if (!wasActive) {
-    record('close-activation', 'background-close', 'no-op', startedAt, 'background');
+    record('close-activation', 'background-close', 'no-op', startedAt, 'background', tabId);
     return;
   }
 
   withSettings((cfg) => {
     const rule = cfg.closeActivation;
     if (rule === 'default') {
-      record('close-activation', 'active-close', 'no-op', startedAt, rule);
+      record('close-activation', 'active-close', 'no-op', startedAt, rule, tabId);
       return;
     }
     // 直接用内存里的 s.order 决策，避免 onRemoved 路径上多一次 tabs.query 异步往返。
