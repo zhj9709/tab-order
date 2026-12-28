@@ -36,7 +36,9 @@ let browser = null;
 try {
   fs.mkdirSync(extDir, { recursive: true });
   fs.mkdirSync(profileDir, { recursive: true });
-  fs.cpSync(ROOT, extDir, { recursive: true, filter: (p) => !p.includes(`${path.sep}test${path.sep}`) });
+  // 默认加载仓库根目录（含探针、可跑 AC-6）；RUN_LIVE_SRC=dist 时加载发布版 dist/。
+  const SRC = process.env.RUN_LIVE_SRC === 'dist' ? path.join(ROOT, 'dist') : ROOT;
+  fs.cpSync(SRC, extDir, { recursive: true, filter: (p) => !p.includes(`${path.sep}test${path.sep}`) });
   const manifest = JSON.parse(fs.readFileSync(path.join(extDir, 'manifest.json'), 'utf8'));
   delete manifest.icons;
   fs.writeFileSync(path.join(extDir, 'manifest.json'), JSON.stringify(manifest, null, 2));

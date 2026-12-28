@@ -296,20 +296,3 @@ chrome.tabs.query({}).then((tabs) => {
     s.mru = [...list].sort((a, b) => (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0)).map((t) => t.id);
   }
 }).catch(() => {});
-
-// --- Options / popup bridge ------------------------------------------------
-
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  if (msg?.type === 'probe:get') {
-    Promise.all([settingsPromise]).then(() => {
-      sendResponse({ samples: [], coldSampleCount: 0 });
-    });
-    return true;
-  }
-  if (msg?.type === 'probe:clear') {
-    chrome.storage.local.set({ __prototypeMetrics: [], probe: { samples: [], coldSampleCount: 0 } })
-      .then(() => sendResponse({ ok: true })).catch((e) => sendResponse({ ok: false, error: String(e) }));
-    return true;
-  }
-  return false;
-});

@@ -167,6 +167,36 @@ for (const pos of positions) {
   await evalJs(`chrome.windows.remove(${winId})`);
 }
 
+// E) AC-7②：opener 已关时回退最近使用顺序（真机）
+{
+  const { winId, baseId, preconditionOk } = await prepare({ newTabPosition: 'default', closeActivation: 'opener', newTabActivation: 'default' });
+  if (!preconditionOk) throw new Error('FIXTURE PRECONDITION FAILED: base tab is not at index 1 / not active');
+  const ev = await evalJs(`(async () => {
+    const tabs = (await chrome.tabs.query({ windowId: ${winId} })).sort((a,b)=>a.index-b.index);
+    const others = tabs.map(t => t.id).filter(id => id !== ${baseId});
+    const leftId = others[0];
+    // 建一个 opener=base 的子标签
+    const child = await chrome.tabs.create({ windowId: ${winId}, url: 'data:text/html,<title>Child</title>', active: false, openerTabId: ${baseId} });
+    await new Promise(r => setTimeout(r, 150));
+    // 先点 leftId（MRU 顶），再点 child（MRU 顶）→ MRU = [child, leftId, base]
+    await chrome.tabs.update(leftId, { active: true });
+    await new Promise(r => setTimeout(r, 80));
+    await chrome.tabs.update(child.id, { active: true });
+    await new Promise(r => setTimeout(r, 80));
+    // 关掉 opener（base，后台关闭，不抢焦点）
+    await chrome.tabs.remove(${baseId});
+    await new Promise(r => setTimeout(r, 150));
+    // 关掉活动标签 child：opener 已关 → 期望回退 MRU 里第一个存活的 leftId
+    const activeBefore = (await chrome.tabs.query({ windowId: ${winId} })).find(x => x.active)?.id;
+    await chrome.tabs.remove(child.id);
+    await new Promise(r => setTimeout(r, 250));
+    const after = (await chrome.tabs.query({ windowId: ${winId} })).sort((a,b)=>a.index-b.index);
+    return { childId: child.id, leftId, activeBefore, activeId: after.find(x => x.active)?.id, remaining: after.map(x => x.id) };
+  })()`);
+  cases.push({ group: 'E', mode: 'opener已关→MRU', pos: 'closeActivation=opener', expected: ev.leftId, got: ev.activeId, ok: ev.activeId === ev.leftId });
+  await evalJs(`chrome.windows.remove(${winId})`);
+}
+
 const byGroup = {};
 for (const c of cases) { byGroup[c.group] ??= { total: 0, fails: 0 }; byGroup[c.group].total++; if (!c.ok) byGroup[c.group].fails++; }
 const fails = cases.filter((c) => !c.ok);
