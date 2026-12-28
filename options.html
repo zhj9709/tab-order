@@ -1,26 +1,46 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>标签页位置控制</title>
-  <link rel="stylesheet" href="options.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>标签页位置控制</title>
+<link rel="stylesheet" href="options.css">
 </head>
-<body>
-  <div class="wrap">
-    <header>
-      <div class="brand">
-        <img src="icons/icon48.png" alt="">
-        <div>
-          <h1>标签页位置控制</h1>
-          <p>精确控制新标签页的打开位置与关闭后的激活行为 · 设置即时自动保存</p>
-        </div>
-      </div>
-      <span class="save-pill" id="save" aria-live="polite">✓ 已保存</span>
-    </header>
-    <div class="columns" id="columns"></div>
-    <footer><span>设置仅保存在本机，不收集或上传任何数据</span><span class="slot">第 4 组预留位</span></footer>
+
+<div class="page">
+  <div class="head">
+    <div class="brand">
+      <img src="icons/icon48.png" alt="">
+      <div><h1>标签页位置控制</h1><p>三组规则独立生效 · 即时自动保存 · 仅本地存储</p></div>
+    </div>
+    <div class="save" id="save" aria-live="polite">✓ 已自动保存</div>
   </div>
-  <script type="module" src="options.js"></script>
+
+  <section class="card" data-key="newTabPosition">
+    <div class="card-head"><span class="num">01</span><h2>新标签页打开位置</h2><span class="hint">单选 · 点击即生效</span></div>
+    <p class="desc">以「当前活动标签页」为基准；首尾位置自动退化，覆盖 Ctrl+T、+ 按钮等无来源标签页。</p>
+    <div class="opts" role="radiogroup" aria-label="新标签页打开位置"></div>
+  </section>
+
+  <section class="card" data-key="closeActivation">
+    <div class="card-head"><span class="num">02</span><h2>关闭后的激活目标</h2><span class="hint">单选 · 点击即生效</span></div>
+    <p class="desc">仅关闭活动标签时生效，后台标签被关闭不抢焦点；opener 已关时回退最近使用顺序。</p>
+    <div class="opts" role="radiogroup" aria-label="关闭后的激活目标"></div>
+  </section>
+
+  <section class="card" data-key="newTabActivation">
+    <div class="card-head"><span class="num">03</span><h2>新标签页激活方式</h2><span class="hint">单选 · 点击即生效</span></div>
+    <p class="desc">链接、window.open、复制标签页等打开的新标签是否立即获得焦点；位置规则照常生效。</p>
+    <div class="opts" role="radiogroup" aria-label="新标签页激活方式"></div>
+  </section>
+
+  <div class="foot">
+    <span><b>MV3 行为</b> 浏览器先自行切换，扩展随即按规则纠正</span>
+    <span class="slot">第 4 组预留位</span>
+  </div>
+</div>
+
+
+<script type="module" src="options.js"></script>
 </body>
 </html>
