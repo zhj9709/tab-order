@@ -1,6 +1,6 @@
 # 标签页位置控制 · V1 验收口径与切片
 
-状态：草案 v0.1（2026-12-28），阈值待原型实测数据校准。
+状态：v0.2（2026-12-29 01:31）——AC-1~AC-6 通过，AC-7 部分通过（见 §7）。
 
 ## 1. 验收线（一句话口径）
 
@@ -68,3 +68,25 @@ V1 范围先按这三组冻结；用户补图后再决定第 4 组并入 S2 还�
 - **X 已拍板 = 150 ms**：20:53 去掉 `onRemoved` 内 `chrome.tabs.query` 后两轮实测，可见闪窗 P95 25ms / max 51.1ms（20 轮明细 13–30ms），目标判定 100% 正确；按 §1 三档规则定为 150ms，留余量覆盖冷启动与机器负载波动。详见 `LIVE-TEST-RESULT.md`。
 - **第 4 块图待用户补齐**：不影响 S1 与 S2 前三组设置。
 
+## 7. 复测记录（2026-12-29 01:31，代码 `ca63259`）
+
+结论：AC-1 ~ AC-6 通过；AC-7 部分通过（①③ 有真机证据，② 只有单测/仿真）。
+
+| 编号 | 状态 | 证据 |
+|---|---|---|
+| AC-1 | 通过 | 单测回归 Tab3→Tab1→Tab2 关 Tab2 落 Tab1；`run-background.mjs 20` 20/20 |
+| AC-2 | 通过 | 后台关闭 0 抢焦点；`run-background.mjs 20` 20/20 |
+| AC-3 | 通过 | 切换即写 `chrome.storage.local`；options 无保存按钮、固定槽位「✓ 已自动保存」；重载/重启后设置保留 |
+| AC-4 | 通过 | 真机矩阵 A 组 25/25：位置 5 值 × 5 种创建方式（前台、后台、opener、duplicate、Ctrl+T / `+` 按钮）；pinned 段边界由 `core.test.js` 覆盖 |
+| AC-5 | 通过 | 真机矩阵 B 组 6/6（激活 3 态 × 前台/后台创建）、D 组 1/1（后台创建后手动切过去不弹回） |
+| AC-6 | 通过 | `live-ac6` 292 条，每类 ≥30，`outliersOver500ms=0`，`sampleTabIdNull=0`；热启动 P95：position-left 16.3ms、close-mru 8.1ms、foreground 32.6ms、background 35.4ms；冷启动 34.5ms（单样本，观察线）。均低于 150ms 阈值 |
+| AC-7 | 部分通过 | ①③ 由真机 C 组 20/20 覆盖（`left/right × background/foreground`、首尾退化、后台打开+位置叠加）；② opener 已关回退 MRU 仅 `core.test.js` 与 `probe-harness.mjs` 覆盖，真机未单独验 |
+
+- 真机矩阵（无头 Edge CDP）连跑 5 次均 52/52：A=25/25、B=6/6、C=20/20、D=1/1。
+- 本地复核：`node --test` 23/23、rule-matrix 26/26、probe-harness OK。
+- 口径：probe-harness（假时钟、只测 first）与 harness 的 0ms 结果不作为验收证据。
+
+### 待处理的发布包问题（@developer）
+
+- `tab-order-store-v1.0.0.zip`（00:02 打包）里的 `service-worker.js` 是 `8572ed2` 之前的旧版（无 `baseId` / `createdActive` / `applyCreatedActivation`），与 `dist/` 不一致 → 必须从 `dist/` 重新打包后再上架。
+- `dist/service-worker.js` 末尾仍保留 `probe:get` / `probe:clear` 消息桥（空实现），建议剥掉，与「发布版不带调试入口」一致。
