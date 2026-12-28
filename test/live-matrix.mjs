@@ -3,6 +3,10 @@
 //   B) 激活方式 3 态 × 前台/后台创建
 //   C) 正交叠加：位置 5 值 × 激活方式 3 态 × 前台/后台创建（含 left/right × 后台打开）
 //   D) 边界：后台创建 + 用户手动切过去不被弹回
+//
+// 夹具注意：建窗口/建基准标签时必须先把规则设成 default，否则夹具自身创建的
+// 「T1/T2」标签也会被扩展按位置规则移动，导致「基准在 index 1」的前提被破坏，
+// 出现与产品无关的偶发失败。建好窗口后再切到待测规则。
 const port = Number(process.argv[2]);
 const extId = process.argv[3];
 const base = `http://127.0.0.1:${port}`;
@@ -52,23 +56,31 @@ const evalJs = async (expression) => {
 };
 const wait = (ms) => `await new Promise((r) => setTimeout(r, ${ms}));`;
 
-async function makeWindow() {
+const DEFAULT_CFG = { newTabPosition: 'default', closeActivation: 'default', newTabActivation: 'default' };
+
+async function setCfg(cfg) {
+  await evalJs(`(async () => { await chrome.storage.local.set(${JSON.stringify(cfg)}); await ${wait(120)}; })()`);
+}
+
+// 全过程：默认规则下建窗口（3 个标签，基准在 index 1）→ 切到待测规则 → 激活基准
+async function prepare(cfg) {
+  await setCfg(DEFAULT_CFG);
   return await evalJs(`(async () => {
     const win = await chrome.windows.create({ url: 'data:text/html,<title>Base</title>', focused: true });
     const mk = async (i) => (await chrome.tabs.create({ windowId: win.id, index: i, url: 'data:text/html,<title>T' + i + '</title>', active: false })).id;
     await mk(1);
     await mk(2);
-    await ${wait(60)};
-    const list = (await chrome.tabs.query({ windowId: win.id })).sort((x,y)=>x.index-y.index);
-    await chrome.tabs.update(list[1].id, { active: true });
     await ${wait(80)};
+    const list = (await chrome.tabs.query({ windowId: win.id })).sort((x,y)=>x.index-y.index);
+    const baseId = list[1].id;
+    await chrome.tabs.update(baseId, { active: true });
+    await ${wait(120)};
+    await chrome.storage.local.set(${JSON.stringify(cfg)});
+    await ${wait(120)};
     const tabs = (await chrome.tabs.query({ windowId: win.id })).sort((x,y)=>x.index-y.index);
-    return { winId: win.id, ids: tabs.map((t) => t.id) };
+    const baseIdx = tabs.findIndex((t) => t.id === baseId);
+    return { winId: win.id, ids: tabs.map((t) => t.id), baseId, baseIndex: baseIdx, preconditionOk: baseIdx === 1 && tabs.find((t) => t.active)?.id === baseId };
   })()`);
-}
-
-async function setCfg(cfg) {
-  await evalJs(`(async () => { await chrome.storage.local.set(${JSON.stringify(cfg)}); await ${wait(120)}; })()`);
 }
 
 // 通用：在 winId 里执行一次创建动作，返回新标签的最终 index / active
@@ -102,9 +114,8 @@ const modes = [
 // A) 位置 5 值 × 5 种创建方式
 for (const mode of modes) {
   for (const pos of positions) {
-    await setCfg({ newTabPosition: pos, closeActivation: 'default', newTabActivation: 'default' });
-    const { winId, ids } = await makeWindow();
-    const baseId = ids[1];
+    const { winId, baseId, preconditionOk } = await prepare({ newTabPosition: pos, closeActivation: 'default', newTabActivation: 'default' });
+    if (!preconditionOk) throw new Error('FIXTURE PRECONDITION FAILED: base tab is not at index 1 / not active');
     const created = await runCreate(winId, baseId, mode);
     const expected = pos === 'default' ? mode.naturalDefault : pos === 'first' ? 0 : pos === 'last' ? 3 : pos === 'left' ? 1 : 2;
     const expectActive = mode.kind === 'create' && mode.active === false ? baseId : created.id;
@@ -118,9 +129,8 @@ for (const mode of modes) {
 // B) 激活方式 3 态 × 前台/后台创建
 for (const state of ['default', 'background', 'foreground']) {
   for (const activeCreate of [true, false]) {
-    await setCfg({ newTabPosition: 'default', closeActivation: 'default', newTabActivation: state });
-    const { winId, ids } = await makeWindow();
-    const baseId = ids[1];
+    const { winId, baseId, preconditionOk } = await prepare({ newTabPosition: 'default', closeActivation: 'default', newTabActivation: state });
+    if (!preconditionOk) throw new Error('FIXTURE PRECONDITION FAILED: base tab is not at index 1 / not active');
     const created = await runCreate(winId, baseId, { kind: 'create', active: activeCreate, opener: true });
     const expectedActive = state === 'default' ? (activeCreate ? created.id : baseId)
       : state === 'background' ? baseId : created.id;
@@ -133,9 +143,8 @@ for (const state of ['default', 'background', 'foreground']) {
 for (const pos of positions) {
   for (const state of ['background', 'foreground']) {
     for (const activeCreate of [true, false]) {
-      await setCfg({ newTabPosition: pos, closeActivation: 'default', newTabActivation: state });
-      const { winId, ids } = await makeWindow();
-      const baseId = ids[1];
+      const { winId, baseId, preconditionOk } = await prepare({ newTabPosition: pos, closeActivation: 'default', newTabActivation: state });
+      if (!preconditionOk) throw new Error('FIXTURE PRECONDITION FAILED: base tab is not at index 1 / not active');
       const created = await runCreate(winId, baseId, { kind: 'create', active: activeCreate, opener: true });
       const expectedIndex = pos === 'default' ? 3 : pos === 'first' ? 0 : pos === 'last' ? 3 : pos === 'left' ? 1 : 2;
       const expectedActive = state === 'background' ? baseId : created.id;
@@ -148,10 +157,10 @@ for (const pos of positions) {
 }
 
 // D) 边界：后台创建 + 用户手动切过去不被弹回
-await setCfg({ newTabPosition: 'default', closeActivation: 'default', newTabActivation: 'background' });
 {
-  const { winId, ids } = await makeWindow();
-  const created = await runCreate(winId, ids[1], { kind: 'create', active: false, opener: true });
+  const { winId, baseId, preconditionOk } = await prepare({ newTabPosition: 'default', closeActivation: 'default', newTabActivation: 'background' });
+  if (!preconditionOk) throw new Error('FIXTURE PRECONDITION FAILED: base tab is not at index 1 / not active');
+  const created = await runCreate(winId, baseId, { kind: 'create', active: false, opener: true });
   await evalJs(`(async () => { await chrome.tabs.update(${created.id}, { active: true }); await ${wait(250)}; })()`);
   const after = await evalJs(`(async () => { const tabs = await chrome.tabs.query({ windowId: ${winId} }); return tabs.find((x) => x.active)?.id; })()`);
   cases.push({ group: 'D', mode: '后台创建→手动切过去', pos: 'background', expected: created.id, got: after, ok: after === created.id });
