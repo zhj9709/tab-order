@@ -1,46 +1,51 @@
 # Tab Order · 标签页位置控制
 
-精确控制新标签页的打开位置与关闭后的激活行为，设置即时自动保存。Chrome Manifest V3 扩展，个人开发者上架版。
+MV3 Chrome 扩展：精确控制新标签页的打开位置、关闭活动标签后的激活目标，以及新标签页是否立即获得焦点。三组规则独立生效、即时自动保存，默认全部为 Chrome 默认（不安装即不干预）。
+
+![深色设置页](design/options-dark.png)
 
 ## 功能
 
-三组规则独立生效、互不干扰：
+| 设置组 | 选项 |
+| --- | --- |
+| 新标签页打开位置 | Chrome 默认 / 总是最前 / 总是最后 / 当前标签左侧 / 当前标签右侧 |
+| 关闭后的激活目标 | Chrome 默认 / 第一个 / 最后一个 / 左侧 / 右侧 / 最近使用顺序 / 打开它的标签页 |
+| 新标签页激活方式 | Chrome 默认 / 后台打开(不切换) / 前台打开(立即激活) |
 
-1. **新标签页打开位置**：Chrome 默认 / 总是最前 / 总是最后 / 当前标签左侧 / 当前标签右侧。以「当前活动标签页」为基准，覆盖 Ctrl+T、+ 按钮及无来源标签页；首尾位置自动退化到最前/最后，不静默失效。
-2. **关闭后的激活目标**：Chrome 默认 / 第一个 / 最后一个 / 左侧 / 右侧 / 最近使用顺序 / 打开它的标签页。仅在关闭活动标签时生效，后台标签被关闭不抢焦点；opener 已关闭时回退到最近使用顺序。
-3. **新标签页激活方式**：Chrome 默认 / 后台打开(不切换) / 前台打开(立即激活)。覆盖链接、`window.open`、复制标签页；与打开位置正交，后台打开时位置照常生效。
+边界处理：
+- 「当前标签左/右」在首尾退化为最前/最后，不静默失效；pinned 段按合法区间 clamp。
+- 关闭后激活「打开它的标签页」时，若 opener 已关闭则回退「最近使用顺序」；后台标签被关闭不抢焦点。
+- 「后台打开」与「打开位置」正交：位置规则照常生效，只不改 active。
+- 多窗口按 `windowId` 隔离 order / MRU / opener 映射。
 
-设置页一屏三卡、无保存按钮，切换即写入 `chrome.storage.local`，自动跟随系统深浅外观。
+![浅色设置页](design/options-light.png)
 
-## 关于 Manifest V3 的时序
+深色为默认，通过 `prefers-color-scheme` 自动跟随系统/浏览器浅色主题，无新增设置项与权限。
 
-Chrome 关闭活动标签时会先自行激活一个后继标签，扩展随后收到 `onRemoved` 并按规则纠正到目标标签。这是 MV3 内核时序，扩展层无法在关闭前拦截；本扩展保证**最终激活目标符合规则**，不承诺消除这一瞬间的切换。
+## 关于 Manifest V3 的行为
 
-实测（Edge/Chromium 159，20 轮回归，Tab1→Tab2→Tab3，点 3→1→2，关 Tab2）：最终落 Tab1 **20/20**，可见闪窗 P50 **19ms** / P95 **25ms** / max **30ms**，后台关闭 0 次抢焦点。验收线为热启动 P95 ≤ 150ms，详见 `LIVE-TEST-RESULT.md` 与 `ACCEPTANCE.md`。
+Chrome 关闭活动标签时会先自行激活一个后继标签，扩展在 `tabs.onRemoved` 之后才能按规则纠正到目标标签；这是 MV3 的内核时序，扩展无法在关闭前拦截。本扩展承诺**最终激活目标符合规则**，不承诺「零闪烁」。
+
+优化后实测（Chromium 159，20 轮，Tab1→Tab2→Tab3，点 3→1→2 关 Tab2）：最终落 Tab1 **20/20**，可见闪窗 P50 19ms / P95 25ms / max 30ms；后台关闭 0 次抢焦点。验收线 X = 150ms（热启动 P95）。详见 [LIVE-TEST-RESULT.md](LIVE-TEST-RESULT.md) 与 [ACCEPTANCE.md](ACCEPTANCE.md)。
 
 ## 权限与隐私
 
-- 仅申请 `tabs` 与 `storage`，无主机权限、无内容脚本、无任何网络请求。
-- 所有设置仅保存在本机 `chrome.storage.local`，不收集、不上传任何数据。
+仅申请 `tabs` 与 `storage`，无主机权限、无内容脚本、无任何网络请求；设置仅保存在本地 `chrome.storage.local`。详见 [STORE-COPY.md](STORE-COPY.md) 与 [STORE-RELEASE.md](STORE-RELEASE.md)。
 
-## 本地开发与测试
+## 开发
 
 ```bash
-# 单元测试 + SW 事件链路 harness
+# 状态机单测 + SW 事件链路 harness
 npm test
 
-# 全后台无窗口真机回归（自启临时 profile、自清理）
+# 全程无窗口真机回归（headless Chromium，自启自收）
 node test/run-background.mjs 20
 ```
 
-加载开发版：Chrome/Edge 打开 `chrome://extensions` → 开启开发者模式 → 「加载已解压的扩展程序」→ 选择本目录。
+加载开发版：`chrome://extensions` → 开发者模式 → 加载已解压的扩展程序，选择本目录根目录。商店发布包为 `dist/`（或 `tab-order-store-v1.0.0.zip`，zip 根目录直接是 `manifest.json`），发布版不含诊断埋点。
 
-发布包在 `dist/`（根目录 `manifest.json`），打包 zip 时须让 `manifest.json` 位于 zip 根目录。
+## 设计文档
 
-## 文档
-
-- `ACCEPTANCE.md` — 验收口径与 V1 切片
-- `STATE_MACHINE.md` — 状态机边界规则
-- `DESIGN-SPEC.md` — 交互与视觉规格（含 V3 收简定稿）
-- `LIVE-TEST-RESULT.md` — 真机复现与优化前后实测数据
-- `STORE-RELEASE.md` / `STORE-COPY.md` — Chrome Web Store 上架清单与商店文案
+- [DESIGN-SPEC.md](DESIGN-SPEC.md) — 视觉、文案与 §6.1 / §6.2 定稿 token
+- [STATE_MACHINE.md](STATE_MACHINE.md) — 状态机边界与退化规则
+- [design/options-v3-compact.html](design/options-v3-compact.html) — 一屏收简设计稿
