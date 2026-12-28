@@ -10,13 +10,15 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 
 const execFileAsync = promisify(execFile);
-const ROOT = path.resolve('tab-manager');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EDGE_CANDIDATES = [
+  process.env.EDGE_PATH,
   'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
   'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
-];
+].filter(Boolean);
 const edge = EDGE_CANDIDATES.find((p) => fs.existsSync(p));
 if (!edge) throw new Error('Edge not found; headless Chromium needed for unpacked extension');
 
