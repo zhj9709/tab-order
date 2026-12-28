@@ -21,17 +21,17 @@
     "position|no-opener|left|corrected|cold": {
       "n": 1,
       "corrected": 1,
-      "p50": 31.3,
-      "p95": 31.3,
-      "max": 31.3,
+      "p50": 34.5,
+      "p95": 34.5,
+      "max": 34.5,
       "distinctTabIds": 1
     },
     "position|no-opener|left|corrected|warm": {
       "n": 31,
       "corrected": 31,
-      "p50": 12.5,
-      "p95": 20.2,
-      "max": 26.7,
+      "p50": 12.3,
+      "p95": 16.3,
+      "max": 57.3,
       "distinctTabIds": 31
     },
     "position|no-opener|default|no-op|warm": {
@@ -45,9 +45,9 @@
     "close-activation|active-close|mru|corrected|warm": {
       "n": 30,
       "corrected": 30,
-      "p50": 3.1,
-      "p95": 9.4,
-      "max": 15.9,
+      "p50": 3.8,
+      "p95": 8.1,
+      "max": 17.5,
       "distinctTabIds": 1
     },
     "new-activation-foreground|no-opener|foreground|no-op|warm": {
@@ -61,9 +61,9 @@
     "new-activation-foreground|no-opener|foreground|corrected|warm": {
       "n": 32,
       "corrected": 32,
-      "p50": 23.2,
-      "p95": 28.9,
-      "max": 47,
+      "p50": 24.7,
+      "p95": 32.6,
+      "max": 35.1,
       "distinctTabIds": 32
     },
     "new-activation-background|no-opener|background|no-op|warm": {
@@ -77,9 +77,9 @@
     "new-activation-background|no-opener|background|corrected|warm": {
       "n": 30,
       "corrected": 30,
-      "p50": 27.1,
-      "p95": 30.5,
-      "max": 35.1,
+      "p50": 28,
+      "p95": 35.4,
+      "max": 37.1,
       "distinctTabIds": 1
     }
   },

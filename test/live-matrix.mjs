@@ -1,5 +1,8 @@
-// 真机（无头 Edge）全量功能检查：位置 5 值 × 5 种创建方式，激活方式 3 态。
-// 通过 CDP 驱动真实扩展的 service worker，验证 AC-4 / AC-5 修复后的最终 index 与 active。
+// 真机（无头 Edge）全量功能检查：
+//   A) 位置 5 值 × 5 种创建方式
+//   B) 激活方式 3 态 × 前台/后台创建
+//   C) 正交叠加：位置 5 值 × 激活方式 3 态 × 前台/后台创建（含 left/right × 后台打开）
+//   D) 边界：后台创建 + 用户手动切过去不被弹回
 const port = Number(process.argv[2]);
 const extId = process.argv[3];
 const base = `http://127.0.0.1:${port}`;
@@ -96,6 +99,7 @@ const modes = [
   { name: 'Ctrl+T/+', kind: 'ctrlT', active: true, naturalDefault: 3 },
 ];
 
+// A) 位置 5 值 × 5 种创建方式
 for (const mode of modes) {
   for (const pos of positions) {
     await setCfg({ newTabPosition: pos, closeActivation: 'default', newTabActivation: 'default' });
@@ -106,36 +110,56 @@ for (const mode of modes) {
     const expectActive = mode.kind === 'create' && mode.active === false ? baseId : created.id;
     const okIndex = created.index === expected;
     const okActive = created.activeId === expectActive;
-    cases.push({ mode: mode.name, pos, expected, got: created.index, ok: okIndex && okActive, activeId: created.activeId, expectActive });
+    cases.push({ group: 'A', mode: mode.name, pos, expected, got: created.index, ok: okIndex && okActive, activeId: created.activeId, expectActive });
     await evalJs(`chrome.windows.remove(${winId})`);
   }
 }
 
+// B) 激活方式 3 态 × 前台/后台创建
 for (const state of ['default', 'background', 'foreground']) {
   for (const activeCreate of [true, false]) {
     await setCfg({ newTabPosition: 'default', closeActivation: 'default', newTabActivation: state });
     const { winId, ids } = await makeWindow();
     const baseId = ids[1];
-    const mode = { kind: 'create', active: activeCreate, opener: true };
-    const created = await runCreate(winId, baseId, mode);
+    const created = await runCreate(winId, baseId, { kind: 'create', active: activeCreate, opener: true });
     const expectedActive = state === 'default' ? (activeCreate ? created.id : baseId)
       : state === 'background' ? baseId : created.id;
-    cases.push({ mode: activeCreate ? '前台创建' : '后台创建', pos: 'activation=' + state, expected: expectedActive, got: created.activeId, ok: created.activeId === expectedActive });
+    cases.push({ group: 'B', mode: activeCreate ? '前台创建' : '后台创建', pos: 'activation=' + state, expected: expectedActive, got: created.activeId, ok: created.activeId === expectedActive });
     await evalJs(`chrome.windows.remove(${winId})`);
   }
 }
 
-// 边界：后台创建 + 用户手动切过去不被弹回
+// C) 正交叠加：位置 × 激活方式 × 创建前后台
+for (const pos of positions) {
+  for (const state of ['background', 'foreground']) {
+    for (const activeCreate of [true, false]) {
+      await setCfg({ newTabPosition: pos, closeActivation: 'default', newTabActivation: state });
+      const { winId, ids } = await makeWindow();
+      const baseId = ids[1];
+      const created = await runCreate(winId, baseId, { kind: 'create', active: activeCreate, opener: true });
+      const expectedIndex = pos === 'default' ? 3 : pos === 'first' ? 0 : pos === 'last' ? 3 : pos === 'left' ? 1 : 2;
+      const expectedActive = state === 'background' ? baseId : created.id;
+      const okIndex = created.index === expectedIndex;
+      const okActive = created.activeId === expectedActive;
+      cases.push({ group: 'C', mode: activeCreate ? '前台创建' : '后台创建', pos: `${pos}×${state}`, expected: expectedIndex, got: created.index, ok: okIndex && okActive, activeId: created.activeId, expectActive: expectedActive });
+      await evalJs(`chrome.windows.remove(${winId})`);
+    }
+  }
+}
+
+// D) 边界：后台创建 + 用户手动切过去不被弹回
 await setCfg({ newTabPosition: 'default', closeActivation: 'default', newTabActivation: 'background' });
 {
   const { winId, ids } = await makeWindow();
   const created = await runCreate(winId, ids[1], { kind: 'create', active: false, opener: true });
   await evalJs(`(async () => { await chrome.tabs.update(${created.id}, { active: true }); await ${wait(250)}; })()`);
   const after = await evalJs(`(async () => { const tabs = await chrome.tabs.query({ windowId: ${winId} }); return tabs.find((x) => x.active)?.id; })()`);
-  cases.push({ mode: '后台创建→手动切过去', pos: 'background', expected: created.id, got: after, ok: after === created.id });
+  cases.push({ group: 'D', mode: '后台创建→手动切过去', pos: 'background', expected: created.id, got: after, ok: after === created.id });
   await evalJs(`chrome.windows.remove(${winId})`);
 }
 
+const byGroup = {};
+for (const c of cases) { byGroup[c.group] ??= { total: 0, fails: 0 }; byGroup[c.group].total++; if (!c.ok) byGroup[c.group].fails++; }
 const fails = cases.filter((c) => !c.ok);
-console.log(JSON.stringify({ total: cases.length, fails: fails.length, failed: fails }, null, 2));
+console.log(JSON.stringify({ total: cases.length, fails: fails.length, byGroup, failed: fails }, null, 2));
 process.exit(fails.length ? 1 : 0);
