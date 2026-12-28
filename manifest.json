@@ -1,9 +1,13 @@
 {
   "manifest_version": 3,
-  "name": "Tab Order Prototype",
-  "version": "0.1.0",
-  "description": "MV3 标签位置与关闭后的激活目标原型，含纠正耗时探针",
-  "permissions": ["tabs", "storage"],
+  "name": "Tab Order · 标签页位置控制",
+  "version": "1.0.0",
+  "description": "精确控制新标签页的打开位置与关闭后的激活行为，设置即时自动保存。",
+  "minimum_chrome_version": "121",
+  "permissions": [
+    "tabs",
+    "storage"
+  ],
   "background": {
     "service_worker": "service-worker.js",
     "type": "module"
@@ -13,12 +17,13 @@
     "open_in_tab": true
   },
   "action": {
-    "default_title": "标签页位置控制 · 设置",
+    "default_title": "Tab Order · 标签页位置控制 · 设置",
     "default_popup": "popup.html"
   },
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
-    "48": "icons/icon48.png"
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
   }
 }
