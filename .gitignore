@@ -1,2 +1,2 @@
-# 发布产物可由 dist/ 重新生成
-tab-manager-store-v1.0.0.zip
+# 发布 zip 可由 dist/ 重新生成
+*.zip
