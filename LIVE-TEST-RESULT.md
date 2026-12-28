@@ -3,7 +3,7 @@
 > ⚠️ 本文件 01:40–01:44 的数据为**优化前**（`onRemoved` 内仍有 `chrome.tabs.query`），已过期；20:53 去掉该 query 后的复测结果见文末「优化后复测」。
 
 测试时间：2026-12-28 01:40–01:44（Asia/Shanghai, UTC+08:00）
-测试环境：Edge 159（Chromium 内核），通过 CDP 加载 `tab-manager/` 扩展（干净 profile，扩展 SW 已启动）。
+测试环境：Edge 159（Chromium 内核），通过 CDP 加载 `tab-order/` 扩展（干净 profile，扩展 SW 已启动）。
 说明：本机 Chrome 159 禁止命令行 `--load-extension`（日志 `--load-extension is not allowed in Google Chrome, ignoring`），故采用同内核的 Edge 159 实测；Chrome 需手动在 `chrome://extensions` 加载已解压扩展。
 
 ## 复现步骤

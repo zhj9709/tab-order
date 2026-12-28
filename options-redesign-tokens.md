@@ -1,6 +1,6 @@
 # 设置页改版 · 视觉 token 与交互规格（方向①：侧边导航 + 设置列表）
 
-设计稿：`tab-manager/options-redesign.html`（可直接在浏览器打开点选预览）
+设计稿：`tab-order/options-redesign.html`（可直接在浏览器打开点选预览）
 对齐：与 `icons/icon.svg` 黑白双标签图标视觉同源；与原参考图（白卡片 + 一排横向分段按钮）明显区隔。
 
 ## 视觉 token

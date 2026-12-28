@@ -1,8 +1,8 @@
 # 真机 Chrome 采样步骤（用于定 X ms）
 
-本目录代码是 `tab-manager/` 的 MV3 原型。按 `ACCEPTANCE.md` §3 的口径采集真实毫秒数：
+本目录代码是 `tab-order/` 的 MV3 原型。按 `ACCEPTANCE.md` §3 的口径采集真实毫秒数：
 
-1. Chrome 打开 `chrome://extensions`，开启「开发者模式」→「加载已解压的扩展程序」，选择 `tab-manager/`。
+1. Chrome 打开 `chrome://extensions`，开启「开发者模式」→「加载已解压的扩展程序」，选择 `tab-order/`。
 2. 打开 `chrome-extension://<id>/options.html`（或点工具栏图标 → 设置），展开底部「原型诊断 · 纠正耗时采样」。
 3. 先点「清空」，然后在设置页选好要测的规则组合：
    - 位置：默认 / 最前 / 最后 / 当前左 / 当前右
