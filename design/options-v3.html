@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>标签页位置控制 · 极简同屏版</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --surface: #181c24;
+    --surface-2: #1f2430;
+    --line: #2c3341;
+    --line-soft: #242a36;
+    --text: #eef1f6;
+    --muted: #909bad;
+    --dim: #667085;
+    --accent: #63e2b7;
+    --accent-bg: rgba(99, 226, 183, .10);
+    --radius: 9px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--text);
+    font: 12.5px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 30px 24px;
+  }
+  .page { width: 100%; max-width: 880px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+  .title { display: flex; align-items: center; gap: 11px; }
+  .title img { width: 30px; height: 30px; display: block; }
+  .title h1 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -.01em; }
+  .title small { display: block; color: var(--dim); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
+  .save-badge {
+    color: var(--accent);
+    background: var(--accent-bg);
+    border: 1px solid rgba(99,226,183,.28);
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    opacity: 0;
+    transition: opacity .18s ease;
+    white-space: nowrap;
+  }
+  .save-badge.show { opacity: 1; }
+
+  .groups { display: grid; gap: 12px; }
+  .group {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 18px;
+  }
+  .g-head { display: flex; align-items: baseline; gap: 9px; margin-bottom: 3px; }
+  .g-head .num {
+    color: var(--accent);
+    font: 11px/1 ui-monospace, Consolas, monospace;
+  }
+  .g-head h2 { margin: 0; font-size: 13.5px; font-weight: 620; }
+  .g-desc { margin: 0 0 11px; color: var(--muted); font-size: 11.5px; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    border: 1px solid var(--line-soft);
+    background: var(--surface-2);
+    color: var(--muted);
+    padding: 6px 12px;
+    min-height: 32px;
+    border-radius: var(--radius);
+    cursor: pointer;
+    font: inherit;
+    transition: border-color .14s, background .14s, color .14s;
+  }
+  .chip:hover:not([aria-checked="true"]) { border-color: #3d4658; color: var(--text); }
+  .chip[aria-checked="true"] {
+    color: var(--accent);
+    border-color: rgba(99,226,183,.55);
+    background: var(--accent-bg);
+    font-weight: 560;
+  }
+
+  footer {
+    margin-top: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--dim);
+    font-size: 11px;
+  }
+  .slot { border: 1px dashed var(--line); border-radius: 6px; padding: 3px 8px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div class="title">
+      <img src="../icons/icon48.png" alt="">
+      <div><h1>标签页位置控制</h1><small>Tab Order</small></div>
+    </div>
+    <span class="save-badge" id="save">✓ 已保存</span>
+  </header>
+
+  <div class="groups" id="groups"></div>
+
+  <footer>
+    <span>设置即时生效并自动保存 · 仅本地存储 · 不联网</span>
+    <span class="slot">第 4 组预留位</span>
+  </footer>
+</div>
+
+<script type="module">
+const GROUPS = [
+  {
+    key: 'newTabPosition', num: '01', title: '新标签页打开位置',
+    desc: '新标签页的落点以「当前活动标签页」为基准。Ctrl+T、新建标签按钮等无来源标签页同样适用。',
+    items: [
+      ['default', 'Chrome 默认'], ['first', '总是最前'], ['last', '总是最后'],
+      ['left', '当前标签左侧'], ['right', '当前标签右侧'],
+    ],
+  },
+  {
+    key: 'closeActivation', num: '02', title: '关闭后的激活目标',
+    desc: '关闭当前活动标签页后切换到哪个标签页。仅在关闭活动标签时生效，后台标签被关闭不会抢走焦点。MV3 下浏览器会先自行切换，扩展随即按此规则纠正。',
+    items: [
+      ['default', 'Chrome 默认'], ['first', '第一个'], ['last', '最后一个'],
+      ['left', '左侧'], ['right', '右侧'], ['mru', '最近使用顺序'], ['opener', '打开它的标签页'],
+    ],
+  },
+  {
+    key: 'newTabActivation', num: '03', title: '新标签页激活方式',
+    desc: '新标签页是否立即获得焦点（链接、脚本 window.open、复制标签页等打开的新标签页）。',
+    items: [
+      ['default', 'Chrome 默认'], ['background', '后台打开(不切换)'], ['foreground', '前台打开(立即激活)'],
+    ],
+  },
+];
+
+const state = { newTabPosition: 'right', closeActivation: 'mru', newTabActivation: 'default' };
+let timer = null;
+function flash() {
+  const el = document.getElementById('save');
+  el.classList.add('show');
+  clearTimeout(timer);
+  timer = setTimeout(() => el.classList.remove('show'), 1500);
+}
+function render() {
+  const host = document.getElementById('groups');
+  host.innerHTML = '';
+  for (const g of GROUPS) {
+    const sec = document.createElement('section');
+    sec.className = 'group';
+    sec.innerHTML = `
+      <div class="g-head"><span class="num">${g.num}</span><h2>${g.title}</h2></div>
+      <p class="g-desc">${g.desc}</p>
+      <div class="row" role="radiogroup" aria-label="${g.title}"></div>`;
+    const row = sec.querySelector('.row');
+    for (const [value, name] of g.items) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip';
+      b.setAttribute('aria-checked', String(state[g.key] === value));
+      b.textContent = name;
+      b.addEventListener('click', () => {
+        state[g.key] = value;
+        row.querySelectorAll('.chip').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+        chrome.storage?.local?.set({ [g.key]: value }).catch?.(() => {});
+        flash();
+      });
+      row.appendChild(b);
+    }
+    host.appendChild(sec);
+  }
+}
+render();
+</script>
+</body>
+</html>

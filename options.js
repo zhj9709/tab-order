@@ -1,78 +1,109 @@
 import { DEFAULTS, SETTING_KEYS, normalizeSettings } from './core.js';
-import { summarize } from './probe.js';
 
-const timers = new Map();
+const GROUPS = [
+  {
+    key: 'newTabPosition',
+    num: '01',
+    title: '新标签页打开位置',
+    desc: '新标签页的落点以「当前活动标签页」为基准。Ctrl+T、新建标签按钮等无来源标签页同样适用。',
+    options: [
+      ['default', 'Chrome 默认'],
+      ['first', '总是最前'],
+      ['last', '总是最后'],
+      ['left', '当前标签左侧'],
+      ['right', '当前标签右侧'],
+    ],
+  },
+  {
+    key: 'closeActivation',
+    num: '02',
+    title: '关闭后的激活目标',
+    desc: '关闭当前活动标签页后切换到哪个标签页。仅在关闭活动标签时生效，后台标签被关闭不会抢走焦点。MV3 下浏览器会先自行切换，扩展随即按此规则纠正。',
+    options: [
+      ['default', 'Chrome 默认'],
+      ['first', '第一个'],
+      ['last', '最后一个'],
+      ['left', '左侧'],
+      ['right', '右侧'],
+      ['mru', '最近使用顺序'],
+      ['opener', '打开它的标签页'],
+    ],
+  },
+  {
+    key: 'newTabActivation',
+    num: '03',
+    title: '新标签页激活方式',
+    desc: '新标签页是否立即获得焦点（链接、脚本 window.open、复制标签页等打开的新标签页）。',
+    options: [
+      ['default', 'Chrome 默认'],
+      ['background', '后台打开(不切换)'],
+      ['foreground', '前台打开(立即激活)'],
+    ],
+  },
+];
+
 const state = { ...DEFAULTS };
+let timer = null;
 
-function flashSaved(card, ok = true) {
-  const el = card.querySelector('.save-state');
-  if (!el) return;
-  el.textContent = ok ? '✓ 已保存' : '保存失败，请重试';
+function flashSaved(ok = true) {
+  const el = document.getElementById('save');
+  el.textContent = ok ? '\u2713 已保存' : '保存失败，请重试';
   el.classList.toggle('error', !ok);
   el.classList.add('show');
-  clearTimeout(timers.get(card));
-  timers.set(card, setTimeout(() => el.classList.remove('show'), 1500)); // 固定槽位、1.5s 淡出、不抢焦点
+  clearTimeout(timer);
+  timer = setTimeout(() => el.classList.remove('show'), 1500);
 }
 
 function render() {
-  for (const card of document.querySelectorAll('.card[data-key]')) {
-    const value = state[card.dataset.key];
-    for (const btn of card.querySelectorAll('button[data-value]')) {
-      btn.setAttribute('aria-checked', String(btn.dataset.value === value));
+  for (const group of GROUPS) {
+    const col = document.querySelector(`.col[data-key="${group.key}"]`);
+    for (const btn of col.querySelectorAll('.opt')) {
+      btn.setAttribute('aria-checked', String(btn.dataset.value === state[group.key]));
     }
   }
 }
 
-function formatSummary(summary) {
-  const fmt = (g) => g.n ? `n=${g.n} P50=${g.p50}ms P95=${g.p95}ms max=${g.max}ms` : 'n=0';
-  const lines = [
-    `总样本 ${summary.total} · 纠正 ${summary.corrected} · no-op ${summary.noop} · 失败 ${summary.errors}`,
-    `热启动纠正：${fmt(summary.warm)}`,
-    `冷启动纠正：${fmt(summary.cold)}`,
-    '',
-    '分组（phase|cold|kind|trigger|rule）:',
-  ];
-  for (const [key, g] of Object.entries(summary.groups).sort(([a], [b]) => a.localeCompare(b))) {
-    lines.push(`  ${key}  ${fmt(g)}`);
+const host = document.getElementById('columns');
+for (const group of GROUPS) {
+  const col = document.createElement('section');
+  col.className = 'col';
+  col.dataset.key = group.key;
+  const head = document.createElement('div');
+  head.className = 'col-head';
+  head.innerHTML = `<span class="num">${group.num}</span><h2>${group.title}</h2>`;
+  const desc = document.createElement('p');
+  desc.className = 'desc';
+  desc.textContent = group.desc;
+  const opts = document.createElement('div');
+  opts.className = 'opts';
+  opts.setAttribute('role', 'radiogroup');
+  opts.setAttribute('aria-label', group.title);
+  for (const [value, label] of group.options) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'opt';
+    btn.dataset.value = value;
+    btn.innerHTML = `<span class="dot"></span><span>${label}</span>`;
+    btn.addEventListener('click', async () => {
+      if (!SETTING_KEYS.includes(group.key)) return;
+      state[group.key] = value;
+      render();
+      try {
+        await chrome.storage.local.set({ [group.key]: value });
+        flashSaved(true);
+      } catch {
+        flashSaved(false);
+      }
+    });
+    opts.appendChild(btn);
   }
-  return lines.join('\n');
+  col.append(head, desc, opts);
+  host.appendChild(col);
 }
 
-async function refreshMetrics() {
-  const output = document.getElementById('metrics-output');
-  try {
-    const { probe } = await chrome.runtime.sendMessage({ type: 'probe:get' });
-    const samples = probe?.samples ?? [];
-    output.textContent = samples.length ? formatSummary(summarize(samples)) : '暂无采样';
-  } catch (err) {
-    output.textContent = `读取失败：${String(err)}`;
-  }
-}
-
-document.addEventListener('click', async (e) => {
-  const btn = e.target.closest('button[data-value]');
-  if (btn) {
-    const card = btn.closest('.card[data-key]');
-    const key = card.dataset.key;
-    if (!SETTING_KEYS.includes(key)) return;
-    const value = btn.dataset.value;
-    state[key] = value;
-    render(); // 立即更新三组选中态，不丢失其它组
-    try {
-      await chrome.storage.local.set({ [key]: value });
-      flashSaved(card, true);
-    } catch {
-      flashSaved(card, false);
-    }
-    return;
-  }
-  if (e.target.id === 'refresh-metrics') await refreshMetrics();
-  if (e.target.id === 'clear-metrics') {
-    await chrome.runtime.sendMessage({ type: 'probe:clear' });
-    await refreshMetrics();
-  }
-});
-
-Object.assign(state, normalizeSettings(await chrome.storage.local.get(DEFAULTS)));
-render();
-await refreshMetrics();
+const init = async () => {
+  const raw = await (chrome.storage?.local?.get(DEFAULTS) ?? Promise.resolve(DEFAULTS));
+  Object.assign(state, normalizeSettings(raw));
+  render();
+};
+void init();

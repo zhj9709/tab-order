@@ -1,61 +1,26 @@
-
-<div class="shell">
-  <aside class="rail">
-    <div class="brand">
-      <img src="icons/icon48.png" alt="">
-      <div><h1>标签页位置控制</h1><small>Tab Order</small></div>
-    </div>
-    <div class="nav-label">规则组 · 同屏</div>
-    <nav id="nav">
-      <button class="nav-item" data-group="newTabPosition" aria-current="true"><span class="idx">01</span><span class="t">打开位置</span><span class="val"></span></button>
-      <button class="nav-item" data-group="closeActivation" aria-current="false"><span class="idx">02</span><span class="t">关闭后激活</span><span class="val"></span></button>
-      <button class="nav-item" data-group="newTabActivation" aria-current="false"><span class="idx">03</span><span class="t">激活方式</span><span class="val"></span></button>
-    </nav>
-    <div class="rail-foot">
-      <div class="kv"><span>生效方式</span><code>即时保存</code></div>
-      <div class="kv"><span>存储</span><code>本地</code></div>
-      <div class="kv"><span>后台关闭</span><code>不抢焦点</code></div>
-    </div>
-  </aside>
-
-  <main class="main">
-    <div class="head">
-      <div>
-        <h2>标签行为规则</h2>
-        <p>三组规则独立生效、即时保存；下方预览按当前操作的规则组实时演示真实落点。</p>
-      </div>
-      <span class="save-badge" id="save">✓ 已保存</span>
-    </div>
-
-    <div class="preview">
-      <div class="preview-top">
-        <span class="tag" id="previewTag">PREVIEW · 新标签页打开位置</span>
-        <div class="preview-tools">
-          <label for="anchor">基准标签</label>
-          <select id="anchor">
-            <option value="0">位于首位</option>
-            <option value="1" selected>位于中间</option>
-            <option value="2">位于末位</option>
-          </select>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>标签页位置控制</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <img src="icons/icon48.png" alt="">
+        <div>
+          <h1>标签页位置控制</h1>
+          <p>精确控制新标签页的打开位置与关闭后的激活行为 · 设置即时自动保存</p>
         </div>
       </div>
-      <div class="strip" id="strip"></div>
-      <div class="canvas">
-        <span id="canvasText"></span>
-        <span class="legend">
-          <span><i class="l-active"></i>当前活动</span>
-          <span><i class="l-target"></i>规则目标</span>
-        </span>
-      </div>
-    </div>
-
-    <div class="blocks" id="blocks"></div>
-
-    <div class="bottom">
-      <span>设置仅保存在本机，不收集或上传任何数据</span>
-      <span class="slot">第 4 组预留位</span>
-    </div>
-  </main>
-</div>
-
-
+      <span class="save-pill" id="save" aria-live="polite">✓ 已保存</span>
+    </header>
+    <div class="columns" id="columns"></div>
+    <footer><span>设置仅保存在本机，不收集或上传任何数据</span><span class="slot">第 4 组预留位</span></footer>
+  </div>
+  <script type="module" src="options.js"></script>
+</body>
+</html>
