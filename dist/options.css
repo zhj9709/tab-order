@@ -63,3 +63,14 @@ body{
   .page{padding:16px 14px}
   .card{padding:12px 14px}
 }
+
+/* 跟随系统/浏览器浅色主题；深色为默认基准 */
+@media (prefers-color-scheme: light){
+  :root{
+    --bg:#fafafa; --panel:#ffffff; --panel-2:#f6f7f9;
+    --line:#e5e7eb; --line-soft:#eceef2;
+    --text:#1a1a1a; --muted:#6b7280; --dim:#9ca3af;
+    --accent:#0f9f78; --accent-dim:rgba(15,159,120,.08); --accent-line:rgba(15,159,120,.45);
+  }
+  .opt:hover{border-color:#cfd4dc}
+}
