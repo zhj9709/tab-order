@@ -24,7 +24,8 @@ function state(windowId) {
       activeId: undefined, // last stable active id in this window
       mru: [],             // stable activations, most recent first
       openers: new Map(),  // childTabId -> openerTabId (live only)
-            transientPostActive: null, // { id, at } Chrome 关闭后临时激活的后继
+      created: new Map(),  // tabId -> { at, baseId, createdActive }
+      transientPostActive: null, // { id, at } Chrome 关闭后临时激活的后继
       lastStableActivation: null,// 最近一次用户/扩展稳定激活 { fromId, toId, at }
     };
     windows.set(windowId, s);
@@ -64,6 +65,35 @@ function pushMru(s, id, limit = 200) {
   s.mru = [id, ...s.mru.filter((x) => x !== id)].slice(0, limit);
 }
 
+function moveIfNeeded(tabId, desiredIndex, done) {
+  if (desiredIndex == null) {
+    done?.();
+    return;
+  }
+  const attempt = (triesLeft) => {
+    chrome.tabs.move(tabId, { index: desiredIndex }, () => {
+      const err = chrome.runtime.lastError;
+      if (err && /dragging/i.test(err.message) && triesLeft > 0) {
+        setTimeout(() => attempt(triesLeft - 1), MOVE_RETRY_MS);
+        return;
+      }
+      done?.();
+    });
+  };
+  attempt(3);
+}
+
+function activateIfNeeded(targetId, currentActiveId, kind, trigger, startedAt, rule, done) {
+  if (targetId == null || targetId === currentActiveId) {
+    done?.(targetId ?? currentActiveId);
+    return;
+  }
+  chrome.tabs.update(targetId, { active: true }, (tab) => {
+    const err = chrome.runtime.lastError;
+    done?.((err || !tab) ? currentActiveId : targetId);
+  });
+}
+
 // Chrome 关闭活动标签后会先临时激活一个后继标签（onActivated 先于 onRemoved）：
 // 1) 显式标记 transientPostActive（onRemoved 计算目标时写入）
 // 2) 兜底：最近一次 onActivated 的前任在 250ms 内被 onRemoved，则该次激活也是临时的
@@ -75,52 +105,76 @@ function isTransientActivation(s, tabId) {
 
 // --- 1 & 3. New tab creation ----------------------------------------------
 
-chrome.tabs.onCreated.addListener((tab) => {
-    trackCreatedTab(tab.windowId, tab);
-});
+// 「新标签页激活方式」中，创建当下就能确定、但 Chrome 不会给 onActivated 的那一半：
+// 后台创建（Ctrl+点击链接 / 后台打开）的标签若设置为「前台打开」，必须由这里主动激活。
+function applyCreatedActivation(tab, meta) {
+  withSettings((cfg) => {
+    const rule = cfg.newTabActivation;
+    if (rule === 'foreground' && !meta.createdActive) {
+      activateIfNeeded(tab.id, meta.baseId, 'foreground');
+      return;
+    }
+    // 前台创建 + 后台打开：交给紧随其后的 onActivated 回退，这里不重复处理。
+  });
+}
 
-const pendingNewActivation = new Set();
+function reconcileNewTab(tab, meta) {
+  withSettings((cfg) => {
+    const rule = cfg.newTabPosition;
+    if (rule === 'default') {
+      applyCreatedActivation(tab, meta);
+      return;
+    }
+    chrome.tabs.query({ windowId: tab.windowId }, (tabs) => {
+      const created = tabs.find((t) => t.id === tab.id);
+      if (!created) return;
+      syncOrder(tab.windowId, tabs);
+      // 基准必须是「创建前的活动标签」：前台创建时 Chrome 已把新标签设为 active，
+      // 这里用 onCreated 时刻捕获的 meta.baseId，绝不能反查 tabs.query 的当前 active。
+      const base = meta.baseId != null ? tabs.find((t) => t.id === meta.baseId) : null;
+      const desired = resolveInsertIndex(tabs, base?.id ?? null, rule, created);
+      moveIfNeeded(tab.id, desired, () => applyCreatedActivation(created, meta));
+    });
+  });
+}
 
 chrome.tabs.onCreated.addListener((tab) => {
-  pendingNewActivation.add(tab.id);
+  const startedAt = performance.now();
+  const s = state(tab.windowId);
+  // onCreated 早于 Chrome 把新标签设为 active，此刻的 s.activeId 就是「创建前的活动标签」
+  const baseId = s.activeId !== tab.id ? s.activeId : null;
+  trackCreatedTab(tab.windowId, tab);
+  const meta = { at: startedAt, baseId, createdActive: !!tab.active };
+  s.created.set(tab.id, meta);
+  reconcileNewTab(tab, meta);
 });
 
 chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
   const s = state(windowId);
+  const meta = s.created.get(tabId);
   const previousActiveId = s.activeId;
   const isTransient = isTransientActivation(s, tabId);
+  // 只记录稳定激活；Chrome 的临时后继不覆盖基准
   if (!isTransient) s.lastStableActivation = { fromId: previousActiveId, toId: tabId, at: performance.now() };
 
-  if (pendingNewActivation.delete(tabId)) {
+  // 创建 meta 是一次性的：后台创建的标签被用户日后手动切过来时也会走这里，
+  // 必须已经消费掉，否则会被误判成「新标签前台捕获」而把用户弹回原标签。
+  s.created.delete(tabId);
+  if (meta && meta.createdActive && !isTransient) {
     withSettings((cfg) => {
+      const rule = cfg.newTabActivation;
+      if (rule !== 'background') return;
       const decision = resolveNewTabActivation({
         tab: { id: tabId, active: true },
-        previousActiveId,
+        previousActiveId: meta.baseId ?? previousActiveId,
         settings: cfg,
       });
-      if (decision) activateIfNeeded(decision.targetId, tabId);
+      if (decision) activateIfNeeded(decision.targetId, tabId, 'background');
     });
   }
 
   if (!isTransient) pushMru(s, tabId);
   s.activeId = tabId;
-});
-
-chrome.tabs.onCreated.addListener((tab) => {
-  const s = state(tab.windowId);
-  withSettings((cfg) => {
-    const rule = cfg.newTabPosition;
-    if (rule === 'default') return;
-    chrome.tabs.query({ windowId: tab.windowId }, (tabs) => {
-      const created = tabs.find((t) => t.id === tab.id);
-      if (!created) return;
-      syncOrder(tab.windowId, tabs);
-      const activeTab = tabs.find((t) => t.active && t.id !== tab.id)
-        ?? tabs.find((t) => t.id === s.activeId);
-      const desired = resolveInsertIndex(tabs, activeTab?.id, rule, created);
-      moveIfNeeded(tab.id, desired);
-    });
-  });
 });
 
 // --- 2. Close active tab -> activation target ------------------------------
@@ -160,11 +214,9 @@ chrome.tabs.onRemoved.addListener((tabId, info) => {
   cleanupOpenerRefs(s, tabId);
   s.order = s.order.filter((id) => id !== tabId);
   s.mru = s.mru.filter((id) => id !== tabId);
+  s.created.delete(tabId);
 
-  if (!wasActive) {
-    
-    return;
-  }
+  if (!wasActive) return;
 
   withSettings((cfg) => {
     const rule = cfg.closeActivation;
@@ -183,7 +235,7 @@ chrome.tabs.onRemoved.addListener((tabId, info) => {
       mruStack,
       openerMap,
     });
-    activateIfNeeded(target, postActive, (finalId) => {
+    activateIfNeeded(target, postActive, 'close-activation', 'active-close', 0, rule, (finalId) => {
       s.transientPostActive = null;
       pushMru(s, finalId); // 只写最终稳定激活目标
       s.activeId = finalId;
@@ -222,3 +274,19 @@ chrome.tabs.query({}).then((tabs) => {
   }
 }).catch(() => {});
 
+// --- Options / popup bridge ------------------------------------------------
+
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (msg?.type === 'probe:get') {
+    Promise.all([settingsPromise]).then(() => {
+      sendResponse({ samples: [], coldSampleCount: 0 });
+    });
+    return true;
+  }
+  if (msg?.type === 'probe:clear') {
+    chrome.storage.local.set({ __prototypeMetrics: [], probe: { samples: [], coldSampleCount: 0 } })
+      .then(() => sendResponse({ ok: true })).catch((e) => sendResponse({ ok: false, error: String(e) }));
+    return true;
+  }
+  return false;
+});

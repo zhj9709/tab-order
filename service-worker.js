@@ -25,7 +25,7 @@ function state(windowId) {
       activeId: undefined, // last stable active id in this window
       mru: [],             // stable activations, most recent first
       openers: new Map(),  // childTabId -> openerTabId (live only)
-      created: new Map(),  // tabId -> { at, trigger }
+      created: new Map(),  // tabId -> { at, trigger, baseId, createdActive }
       transientPostActive: null, // { id, at } Chrome 关闭后临时激活的后继
       lastStableActivation: null,// 最近一次用户/扩展稳定激活 { fromId, toId, at }
     };
@@ -97,9 +97,10 @@ function record(kind, trigger, phase, startedAt, rule) {
     .catch(() => {});
 }
 
-function moveIfNeeded(tabId, desiredIndex, startedAt, trigger, rule) {
+function moveIfNeeded(tabId, desiredIndex, startedAt, trigger, rule, done) {
   if (desiredIndex == null) {
     record('position', trigger, 'no-op', startedAt, rule);
+    done?.();
     return;
   }
   const attempt = (triesLeft) => {
@@ -110,6 +111,7 @@ function moveIfNeeded(tabId, desiredIndex, startedAt, trigger, rule) {
         return;
       }
       record('position', trigger, err ? 'error' : 'corrected', startedAt, rule);
+      done?.();
     });
   };
   attempt(3);
@@ -139,11 +141,52 @@ function isTransientActivation(s, tabId) {
 
 // --- 1 & 3. New tab creation ----------------------------------------------
 
+// 「新标签页激活方式」中，创建当下就能确定、但 Chrome 不会给 onActivated 的那一半：
+// 后台创建（Ctrl+点击链接 / 后台打开）的标签若设置为「前台打开」，必须由这里主动激活。
+function applyCreatedActivation(tab, meta) {
+  withSettings((cfg) => {
+    const rule = cfg.newTabActivation;
+    const kind = rule === 'foreground' ? 'new-activation-foreground' : 'new-activation-background';
+    if (rule === 'foreground' && !meta.createdActive) {
+      activateIfNeeded(tab.id, meta.baseId, kind, meta.trigger, meta.at, rule);
+      return;
+    }
+    // 前台创建 + 后台打开：交给紧随其后的 onActivated 回退，这里不重复处理。
+    if (rule === 'background' && meta.createdActive) return;
+    record(kind, meta.trigger, 'no-op', meta.at, rule);
+  });
+}
+
+function reconcileNewTab(tab, meta) {
+  withSettings((cfg) => {
+    const rule = cfg.newTabPosition;
+    if (rule === 'default') {
+      record('position', meta.trigger, 'no-op', meta.at, rule);
+      applyCreatedActivation(tab, meta);
+      return;
+    }
+    chrome.tabs.query({ windowId: tab.windowId }, (tabs) => {
+      const created = tabs.find((t) => t.id === tab.id);
+      if (!created) return;
+      syncOrder(tab.windowId, tabs);
+      // 基准必须是「创建前的活动标签」：前台创建时 Chrome 已把新标签设为 active，
+      // 这里用 onCreated 时刻捕获的 meta.baseId，绝不能反查 tabs.query 的当前 active。
+      const base = meta.baseId != null ? tabs.find((t) => t.id === meta.baseId) : null;
+      const desired = resolveInsertIndex(tabs, base?.id ?? null, rule, created);
+      moveIfNeeded(tab.id, desired, meta.at, meta.trigger, rule, () => applyCreatedActivation(created, meta));
+    });
+  });
+}
+
 chrome.tabs.onCreated.addListener((tab) => {
   const startedAt = performance.now();
-  trackCreatedTab(tab.windowId, tab);
   const s = state(tab.windowId);
-  s.created.set(tab.id, { at: startedAt, trigger: triggerKind(tab) });
+  // onCreated 早于 Chrome 把新标签设为 active，此刻的 s.activeId 就是「创建前的活动标签」
+  const baseId = s.activeId !== tab.id ? s.activeId : null;
+  trackCreatedTab(tab.windowId, tab);
+  const meta = { at: startedAt, trigger: triggerKind(tab), baseId, createdActive: !!tab.active };
+  s.created.set(tab.id, meta);
+  reconcileNewTab(tab, meta);
 });
 
 chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
@@ -154,50 +197,28 @@ chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
   // 只记录稳定激活；Chrome 的临时后继不覆盖基准
   if (!isTransient) s.lastStableActivation = { fromId: previousActiveId, toId: tabId, at: performance.now() };
 
-  if (meta) {
-    s.created.delete(tabId);
+  // 创建 meta 是一次性的：后台创建的标签被用户日后手动切过来时也会走这里，
+  // 必须已经消费掉，否则会被误判成「新标签前台捕获」而把用户弹回原标签。
+  s.created.delete(tabId);
+  if (meta && meta.createdActive && !isTransient) {
     withSettings((cfg) => {
+      const rule = cfg.newTabActivation;
+      if (rule !== 'background') return;
       const decision = resolveNewTabActivation({
         tab: { id: tabId, active: true },
-        previousActiveId,
+        previousActiveId: meta.baseId ?? previousActiveId,
         settings: cfg,
       });
       if (decision) {
-        const kind = decision.action === 'activate'
-          ? 'new-activation-foreground'
-          : 'new-activation-background';
-        activateIfNeeded(decision.targetId, tabId, kind, meta.trigger, meta.at, cfg.newTabActivation);
+        activateIfNeeded(decision.targetId, tabId, 'new-activation-background', meta.trigger, meta.at, rule);
       } else {
-        record(cfg.newTabActivation === 'foreground' ? 'new-activation-foreground' : 'new-activation-background',
-          meta.trigger, 'no-op', meta.at, cfg.newTabActivation);
+        record('new-activation-background', meta.trigger, 'no-op', meta.at, rule);
       }
     });
   }
 
   if (!isTransient) pushMru(s, tabId);
   s.activeId = tabId;
-});
-
-chrome.tabs.onCreated.addListener((tab) => {
-  const s = state(tab.windowId);
-  const meta = s.created.get(tab.id) ?? { at: performance.now(), trigger: triggerKind(tab) };
-
-  withSettings((cfg) => {
-    const rule = cfg.newTabPosition;
-    if (rule === 'default') {
-      record('position', meta.trigger, 'no-op', meta.at, rule);
-      return;
-    }
-    chrome.tabs.query({ windowId: tab.windowId }, (tabs) => {
-      const created = tabs.find((t) => t.id === tab.id);
-      if (!created) return;
-      syncOrder(tab.windowId, tabs);
-      const activeTab = tabs.find((t) => t.active && t.id !== tab.id)
-        ?? tabs.find((t) => t.id === s.activeId);
-      const desired = resolveInsertIndex(tabs, activeTab?.id, rule, created);
-      moveIfNeeded(tab.id, desired, meta.at, meta.trigger, rule);
-    });
-  });
 });
 
 // --- 2. Close active tab -> activation target ------------------------------
