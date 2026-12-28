@@ -44,7 +44,7 @@ function flashSaved(ok = true) {
 for (const [key, items] of Object.entries(GROUPS)) {
   const box = document.querySelector(`.card[data-key="${key}"] .opts`);
   box.innerHTML = items
-    .map(([value, name]) => `<button type="button" class="opt" data-value="${value}" aria-checked="false"><span class="dot"></span>${name}</button>`)
+    .map(([value, name]) => `<button type="button" class="opt" data-value="${value}" aria-checked="false">${name}</button>`)
     .join('');
   box.addEventListener('click', async (e) => {
     const btn = e.target.closest('.opt');

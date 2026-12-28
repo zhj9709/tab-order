@@ -2,8 +2,8 @@
 :root{
   --bg:#0f1216; --panel:#171b21; --panel-2:#1c2129;
   --line:#2a313b; --line-soft:#222831;
-  --text:#f2f5f8; --muted:#8c96a6; --dim:#657082;
-  --accent:#63e2b7; --accent-dim:rgba(99,226,183,.12); --accent-line:rgba(99,226,183,.7);
+  --text:#f2f5f8; --muted:#8c96a6; --dim:#8791a0;
+  --accent:#63e2b7; --accent-dim:rgba(99,226,183,.08); --accent-line:rgba(99,226,183,.45);
 }
 *{box-sizing:border-box}
 body{
@@ -45,16 +45,9 @@ body{
 }
 .opt:hover{border-color:#3d4652;color:var(--text)}
 .opt:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.opt .dot{
-  width:12px;height:12px;border-radius:50%;border:1px solid var(--dim);flex:none;
-  display:grid;place-items:center;
-}
-.opt .dot::after{content:"";width:6px;height:6px;border-radius:50%;background:transparent}
 .opt[aria-checked="true"]{
-  border-color:var(--accent-line);background:var(--accent-dim);color:var(--text);
+  border:1.5px solid var(--accent-line);background:var(--accent-dim);color:var(--accent);font-weight:620;
 }
-.opt[aria-checked="true"] .dot{border-color:var(--accent)}
-.opt[aria-checked="true"] .dot::after{background:var(--accent)}
 
 .foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;font-size:11px;color:var(--dim)}
 .foot b{color:var(--muted);font-weight:600}
@@ -64,15 +57,14 @@ body{
   .card{padding:12px 14px}
 }
 
-/* 跟随系统/浏览器浅色主题；深色为默认基准 */
+/* 跟随系统/浏览器浅色主题；深色为默认基准（DESIGN-SPEC §6.2） */
 @media (prefers-color-scheme: light){
   :root{
-    --bg:#fafafa; --panel:#ffffff; --panel-2:#f6f7f9;
-    --line:#e5e7eb; --line-soft:#eceef2;
-    --text:#1a1a1a; --muted:#6b7280; --dim:#9ca3af;
-    --accent:#087a5b; --accent-dim:rgba(8,122,91,.14); --accent-line:#087a5b;
+    --bg:#f3f4f6; --panel:#ffffff; --panel-2:#f5f7f6;
+    --line:#dde2e8; --line-soft:#e5e9ee;
+    --text:#1a1a1a; --muted:#56606e; --dim:#5e6877;
+    --accent:#0f7a5e; --accent-dim:#f1f8f5; --accent-line:rgba(15,122,94,.45);
   }
-  .opt:hover{border-color:#cfd4dc}
-  .opt[aria-checked="true"]{color:#065c44;font-weight:620;box-shadow:0 0 0 1px var(--accent-line)}
-  .opt[aria-checked="true"] .dot{border-width:1.5px;background:#fff}
+  .opt:hover{border-color:#c6ced8}
+  .opt[aria-checked="true"]{color:#0b6049;border:1.5px solid #0f7a5e}
 }
