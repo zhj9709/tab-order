@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>隐私政策 · Tab Order 标签页位置控制</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { margin: 0; padding: 40px 20px 64px; font: 15px/1.75 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+    main { max-width: 720px; margin: 0 auto; }
+    h1 { font-size: 24px; margin: 0 0 4px; }
+    h2 { font-size: 16px; margin: 28px 0 6px; }
+    p, li { margin: 6px 0; }
+    ul { padding-left: 22px; }
+    .meta { opacity: .65; font-size: 13px; margin: 0 0 24px; }
+    code { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+    .en { margin-top: 40px; padding-top: 20px; border-top: 1px solid rgba(128,128,128,.35); }
+  </style>
+</head>
+<body>
+<main>
+  <h1>隐私政策</h1>
+  <p class="meta">Tab Order · 标签页位置控制（Chrome 扩展） · 版本 1.0.0 · 生效日期：2026-12-30</p>
+
+  <p>本隐私政策说明「Tab Order · 标签页位置控制」（下称「本扩展」）如何处理与您有关的信息。</p>
+
+  <h2>1. 我们不收集任何数据</h2>
+  <p>本扩展<strong>不收集、不传输、不共享、不出售</strong>任何用户个人信息或浏览数据。扩展代码中不包含任何网络请求，也不包含统计、分析或第三方追踪组件。</p>
+
+  <h2>2. 本地保存的内容</h2>
+  <p>本扩展只在您本机浏览器的 <code>chrome.storage.local</code> 中保存您的三组设置项：</p>
+  <ul>
+    <li>新标签页打开位置</li>
+    <li>关闭标签页后的激活目标</li>
+    <li>新标签页激活方式</li>
+  </ul>
+  <p>这些内容仅保存在您的设备上，不会离开浏览器，也不会同步到任何服务器。卸载扩展即会清除。</p>
+
+  <h2>3. 权限说明</h2>
+  <ul>
+    <li><code>tabs</code>：读取标签页的顺序、激活状态与来源关系，并按您的规则调整标签页的位置与激活项。不读取、不上传页面内容。</li>
+    <li><code>storage</code>：在本地保存上述设置项。</li>
+  </ul>
+  <p>本扩展不申请任何主机权限，不注入内容脚本，不读取或修改网页内容。</p>
+
+  <h2>4. 第三方共享</h2>
+  <p>由于本扩展不收集数据，因此不存在与第三方共享、转让或公开披露用户数据的情形。</p>
+
+  <h2>5. 政策变更</h2>
+  <p>若本扩展的功能或数据处理方式发生变化，我们会在本页面更新隐私政策并修改生效日期。</p>
+
+  <h2>6. 联系方式</h2>
+  <p>如对本政策有疑问，请联系：&lt;支持邮箱&gt;（发布前替换为真实邮箱）</p>
+
+  <div class="en">
+    <h1 style="font-size:19px">Privacy Policy (English)</h1>
+    <p><strong>Tab Order</strong> does not collect, transmit, share, or sell any personal or browsing data. The extension makes no network requests and contains no analytics or third-party trackers.</p>
+    <p>Your three settings (new tab position, activation target after closing a tab, new tab activation) are stored only in your browser's local <code>chrome.storage.local</code> and never leave your device.</p>
+    <p>Permissions: <code>tabs</code> — read tab order, active state and opener relationships to arrange tabs as you configure; <code>storage</code> — persist those settings locally. No host permissions, no content scripts.</p>
+    <p>Contact: &lt;support email&gt; · Effective date: 2026-12-30</p>
+  </div>
+</main>
+</body>
+</html>
