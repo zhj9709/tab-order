@@ -37,6 +37,8 @@ Chrome Manifest V3 扩展：按自己的习惯控制新标签页打开位置、�
 | `options.html` / `options.css` / `options.js` | 唯一一份设置页源码，一屏三组单选 |
 | `dist/` | 商店发布目录（由源码同步生成） |
 | `icons/` | `icon.svg` 与 16/32/48/128 同源 PNG |
+| `design/store/` | 商店素材：3 张 1280×800 截图 + 440×280 小图 |
+| `docs/` | GitHub Pages：`privacy.html` 隐私政策页 |
 | `design/options-v3-compact.html` | 设置页定稿稿；`options-dark.png` / `options-light.png` 为 1280×800 深浅预览 |
 | `test/` | 单测、SW 事件链路 harness、后台真机回归脚本 |
 | `DESIGN-SPEC.md` / `STATE_MACHINE.md` / `ACCEPTANCE.md` | 设计、状态机与验收规格 |
@@ -44,4 +46,4 @@ Chrome Manifest V3 扩展：按自己的习惯控制新标签页打开位置、�
 
 ## 上架状态
 
-版本 `1.0.0`，正式名 `Tab Order · 标签页位置控制`。待补：支持邮箱、公网可访问的隐私政策页、商店截图与 440×280 小图；详见 `STORE-RELEASE.md`。
+版本 `1.0.0`，正式名 `Tab Order · 标签页位置控制`。商店素材已就绪：3 张 1280×800 截图与 440×280 小图在 `design/store/`。待补：支持邮箱、隐私政策页公网托管（`docs/privacy.html` 草稿已写）、开发者账号与身份核验；详见 `STORE-RELEASE.md`。
